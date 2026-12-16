@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Supercalifragilisticexpialidocious Media Viewer
+Comment=Tiny, fast GIF viewer
+Exec=supercalifragilisticexpialidocious-media-viewer %f
+Icon=supercalifragilisticexpialidocious-media-viewer
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=image/gif;
+StartupWMClass=supercalifragilisticexpialidocious-media-viewer

@@ -217,3 +217,28 @@ impl<'a> Canvas<'a> {
         }
     }
 }
+
+impl<'a> Canvas<'a> {
+    /// Blend an 8-bit coverage mask (glyph) at integer position.
+    pub fn mask(&mut self, x: i32, y: i32, w: usize, h: usize, cov: &[u8], color: u32, alpha: f32) {
+        let a256 = (alpha.clamp(0.0, 1.0) * 256.0) as u32;
+        for row in 0..h as i32 {
+            let yy = y + row;
+            if yy < self.clip.1 || yy >= self.clip.3 {
+                continue;
+            }
+            for col in 0..w as i32 {
+                let xx = x + col;
+                if xx < self.clip.0 || xx >= self.clip.2 {
+                    continue;
+                }
+                let c = cov[row as usize * w + col as usize] as u32;
+                if c == 0 {
+                    continue;
+                }
+                let a = (c * a256) >> 8;
+                blend(&mut self.px[(yy * self.w + xx) as usize], color, a.min(255));
+            }
+        }
+    }
+}
