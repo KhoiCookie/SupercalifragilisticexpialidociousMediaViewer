@@ -1198,6 +1198,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "smv"
+version = "0.2.0"
+dependencies = [
+ "embed-resource",
+ "fontdue",
+ "gif",
+ "libc",
+ "softbuffer",
+ "windows-sys 0.59.0",
+ "winit",
+]
+
+[[package]]
 name = "softbuffer"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1226,19 +1239,6 @@ dependencies = [
  "web-sys",
  "windows-sys 0.61.2",
  "x11rb",
-]
-
-[[package]]
-name = "supercalifragilisticexpialidocious-media-viewer"
-version = "0.2.0"
-dependencies = [
- "embed-resource",
- "fontdue",
- "gif",
- "libc",
- "softbuffer",
- "windows-sys 0.59.0",
- "winit",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 [package]
-name = "supercalifragilisticexpialidocious-media-viewer"
+name = "smv"
 version = "0.2.0"
 edition = "2021"
 

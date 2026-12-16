@@ -1,18 +1,8 @@
-<h1 align="left">
-  <img src="app.ico" width="40" alt="" align="top">
-  Supercalifragilisticexpialidocious Media Viewer
-</h1>
+# Supercalifragilisticexpialidocious Media Viewer
 
 A tiny GIF viewer (Rust, software-rendered, Windows + Linux).
 
 One small executable, no GPU, no runtime dependencies. Idle CPU use is zero.
-
-<p align="left">
-  <img src="https://img.shields.io/badge/claude-%23D97757.svg?style=for-the-badge&logo=claude&logoColor=white" alt="Claude" />
-  <img src="https://img.shields.io/badge/rust-%23000000.svg?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
-  <img src="https://img.shields.io/badge/Fuck%20it-Ship%20it-blue?style=for-the-badge" alt="Fuck it">
-   <img src="https://img.shields.io/badge/LICENSE-THE%20UNLICENSE-red?style=for-the-badge" alt="LICENSE">
-</p>
 
 ## Controls
 | Input | Action |
@@ -28,7 +18,7 @@ One small executable, no GPU, no runtime dependencies. Idle CPU use is zero.
 | Esc | close info panel / drawer / fullscreen |
 | Drop a .gif on the window | open it |
 
-`supercalifragilisticexpialidocious-media-viewer file.gif` opens a file directly. (To get a shorter command name, change `name` in `Cargo.toml`.)
+`smv file.gif` opens a file directly (`smv.exe` on Windows).
 
 ## Build
 Windows (native, MSVC or GNU toolchain):
@@ -40,7 +30,7 @@ Windows exe cross-compiled from Linux/macOS (needs MinGW: `gcc-mingw-w64-x86-64`
 
 Linux (needs only a Rust toolchain + C linker; X11/Wayland libraries are loaded at runtime):
     cargo build --release
-    sh packaging/install-linux.sh target/release/supercalifragilisticexpialidocious-media-viewer     # optional: desktop entry + .gif association
+    sh packaging/install-linux.sh target/release/smv     # optional: desktop entry + .gif association
 
 ## Layout
     src/app.rs      platform-independent core: state, layout, animation, input, drawing into a &mut [u32]

@@ -2,7 +2,7 @@
 Type=Application
 Name=Supercalifragilisticexpialidocious Media Viewer
 Comment=Tiny, fast GIF viewer
-Exec=supercalifragilisticexpialidocious-media-viewer %f
+Exec=smv %f
 Icon=supercalifragilisticexpialidocious-media-viewer
 Terminal=false
 Categories=Graphics;Viewer;
