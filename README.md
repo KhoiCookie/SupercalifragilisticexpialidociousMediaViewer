@@ -1,7 +1,17 @@
-# Supercalifragilisticexpialidocious Media Viewer (`smv`) - Version 4
+<h1 align="left">
+  <img src="app.ico" width="40" alt="" align="top">
+  Supercalifragilisticexpialidocious Media Viewer
+</h1>
 
 A tiny, software-rendered viewer for **GIFs, pictures and videos** (Windows + Linux). One executable, no GPU,
 zero CPU while idle.
+
+<p align="left">
+  <img src="https://img.shields.io/badge/claude-%23D97757.svg?style=for-the-badge&logo=claude&logoColor=white" alt="Claude" />
+  <img src="https://img.shields.io/badge/rust-%23000000.svg?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
+  <img src="https://img.shields.io/badge/Fuck%20it-Ship%20it-blue?style=for-the-badge" alt="Fuck it">
+   <img src="https://img.shields.io/badge/LICENSE-THE%20UNLICENSE-red?style=for-the-badge" alt="LICENSE">
+</p>
 
 ## What it opens
 | Kind | Formats | Notes |
