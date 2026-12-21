@@ -42,6 +42,9 @@ pub const I_MIN: usize = 7;
 pub const I_SQUARE: usize = 8;
 pub const I_X: usize = 9;
 pub const I_RESTORE: usize = 10;
+pub const I_CAMERA: usize = 11;
+pub const I_GITHUB: usize = 12;
+pub const I_REFRESH: usize = 13;
 
 pub struct Canvas<'a> {
     pub px: &'a mut [u32],
@@ -238,6 +241,34 @@ impl<'a> Canvas<'a> {
                 }
                 let a = (c * a256) >> 8;
                 blend(&mut self.px[(yy * self.w + xx) as usize], color, a.min(255));
+            }
+        }
+    }
+}
+
+impl<'a> Canvas<'a> {
+    /// Anti-aliased filled triangle (4x4 supersampling).
+    pub fn triangle(&mut self, p: [(f32, f32); 3], color: u32, alpha: f32) {
+        let minx = p.iter().map(|q| q.0).fold(f32::MAX, f32::min).floor() as i32;
+        let maxx = p.iter().map(|q| q.0).fold(f32::MIN, f32::max).ceil() as i32;
+        let miny = p.iter().map(|q| q.1).fold(f32::MAX, f32::min).floor() as i32;
+        let maxy = p.iter().map(|q| q.1).fold(f32::MIN, f32::max).ceil() as i32;
+        let edge = |a: (f32, f32), b: (f32, f32), x: f32, y: f32| (b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0);
+        for y in miny.max(self.clip.1)..maxy.min(self.clip.3) {
+            for x in minx.max(self.clip.0)..maxx.min(self.clip.2) {
+                let mut hit = 0;
+                for sy in 0..4 {
+                    for sx in 0..4 {
+                        let (fx, fy) = (x as f32 + (sx as f32 + 0.5) / 4.0, y as f32 + (sy as f32 + 0.5) / 4.0);
+                        let (a, b, c) = (edge(p[0], p[1], fx, fy), edge(p[1], p[2], fx, fy), edge(p[2], p[0], fx, fy));
+                        if (a >= 0.0 && b >= 0.0 && c >= 0.0) || (a <= 0.0 && b <= 0.0 && c <= 0.0) {
+                            hit += 1;
+                        }
+                    }
+                }
+                if hit > 0 {
+                    blend(&mut self.px[(y * self.w + x) as usize], color, ((hit as f32 / 16.0) * alpha * 255.0 + 0.5) as u32);
+                }
             }
         }
     }

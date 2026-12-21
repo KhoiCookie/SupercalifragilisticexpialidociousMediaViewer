@@ -1,12 +1,12 @@
 //! Linux shell: winit (X11 + Wayland) window with softbuffer presentation around the shared `App`.
 use crate::app::*;
 use std::num::NonZeroU32;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::keyboard::ModifiersState;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key as WKey, NamedKey};
 use winit::platform::wayland::WindowAttributesExtWayland;
@@ -23,11 +23,13 @@ struct Shell {
     _ctx: Option<Ctx>,
     surf: Option<Surf>,
     btns: u8,
+    mods: ModifiersState,
     mouse: (f32, f32),
     cursor: CursorIcon,
     /// softbuffer only carries alpha on X11 (with a compositor); Wayland buffers are opaque.
     round: bool,
-    initial: Option<PathBuf>,
+    args: Option<Args>,
+    updater: bool,
 }
 
 /// Soft transparent corners (premultiplied ARGB).
@@ -54,6 +56,24 @@ fn round_corners(buf: &mut [u32], w: usize, h: usize, r: f32) {
             }
         }
     }
+}
+
+fn fkey(n: NamedKey) -> Option<u8> {
+    Some(match n {
+        NamedKey::F1 => 1,
+        NamedKey::F2 => 2,
+        NamedKey::F3 => 3,
+        NamedKey::F4 => 4,
+        NamedKey::F5 => 5,
+        NamedKey::F6 => 6,
+        NamedKey::F7 => 7,
+        NamedKey::F8 => 8,
+        NamedKey::F9 => 9,
+        NamedKey::F10 => 10,
+        NamedKey::F11 => 11,
+        NamedKey::F12 => 12,
+        _ => return None,
+    })
 }
 
 fn dir_of(e: Edge) -> ResizeDirection {
@@ -116,6 +136,20 @@ impl Shell {
                     let _ = win.drag_resize_window(dir_of(e));
                 }
                 Cmd::SetTitle(t) => win.set_title(&t),
+                Cmd::OpenDialog => {
+                    if let Some(p) = crate::plat::pick_file() {
+                        self.app.open(p);
+                    }
+                }
+                Cmd::OpenUrl(u) => crate::plat::open_url(&u),
+                Cmd::SetClipboard(t) => crate::plat::set_clipboard(&t),
+                Cmd::ResizeLogical(w, h) => {
+                    let _ = win.request_inner_size(LogicalSize::new(w as f64, h as f64));
+                }
+                Cmd::BeginUpdate => match crate::update::launch_updater() {
+                    Ok(()) => el.exit(),
+                    Err(e) => eprintln!("update: {}", e),
+                },
             }
         }
         self.app.maximized = win.is_maximized();
@@ -144,10 +178,12 @@ impl ApplicationHandler<()> for Shell {
         if self.win.is_some() {
             return;
         }
+        let isz = self.app.initial_size();
         let mut attrs = Window::default_attributes()
             .with_title(APP_NAME)
-            .with_inner_size(LogicalSize::new(876.0, 552.0))
-            .with_min_inner_size(LogicalSize::new(520.0, 300.0))
+            .with_inner_size(LogicalSize::new(isz.0 as f64, isz.1 as f64))
+            .with_resizable(!self.updater)
+            .with_min_inner_size(if self.updater { LogicalSize::new(459.0, 198.0) } else { LogicalSize::new(520.0, 300.0) })
             .with_decorations(false)
             .with_transparent(true);
         attrs = WindowAttributesExtX11::with_name(attrs, APP_ID, APP_ID);
@@ -160,8 +196,8 @@ impl ApplicationHandler<()> for Shell {
         self.app.set_scale(win.scale_factor() as f32);
         let sz = win.inner_size();
         self.app.resize(sz.width as i32, sz.height as i32);
-        if let Some(p) = self.initial.take() {
-            self.app.open(p);
+        if let Some(a) = self.args.take() {
+            self.app.start(a);
         }
         self._ctx = Some(ctx);
         self.surf = Some(surf);
@@ -213,19 +249,28 @@ impl ApplicationHandler<()> for Shell {
                 };
                 self.app.wheel(self.mouse.0, self.mouse.1, notches);
             }
+            WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.state == ElementState::Pressed && !event.repeat {
+                if event.state == ElementState::Pressed {
                     let k = match event.logical_key.as_ref() {
                         WKey::Named(NamedKey::ArrowLeft) => Some(Key::Left),
                         WKey::Named(NamedKey::ArrowRight) => Some(Key::Right),
                         WKey::Named(NamedKey::Space) => Some(Key::Space),
                         WKey::Named(NamedKey::Escape) => Some(Key::Escape),
-                        WKey::Named(NamedKey::F11) => Some(Key::F11),
-                        WKey::Character("0") => Some(Key::Zero),
+                        WKey::Named(NamedKey::Backspace) => Some(Key::Backspace),
+                        WKey::Named(NamedKey::Enter) => Some(Key::Enter),
+                        WKey::Named(n) => fkey(n).map(Key::F),
+                        WKey::Character(c) => c.chars().next().map(|c| Key::Char(c.to_ascii_uppercase())),
                         _ => None,
                     };
+                    let m = Mods { ctrl: self.mods.control_key(), alt: self.mods.alt_key(), shift: self.mods.shift_key() };
                     if let Some(k) = k {
-                        self.app.key(k);
+                        self.app.key(k, m, event.repeat);
+                    }
+                    if !m.ctrl && !m.alt {
+                        if let Some(t) = &event.text {
+                            self.app.text(t.as_str());
+                        }
                     }
                 }
             }
@@ -247,7 +292,7 @@ impl ApplicationHandler<()> for Shell {
     }
 }
 
-pub fn run() {
+pub fn run(args: Args) {
     let el = EventLoop::<()>::with_user_event().build().expect("event loop");
     let proxy = el.create_proxy();
     let waker: Waker = Arc::new(move || {
@@ -259,10 +304,12 @@ pub fn run() {
         _ctx: None,
         surf: None,
         btns: 0,
+        mods: ModifiersState::empty(),
         mouse: (0.0, 0.0),
         cursor: CursorIcon::Default,
         round: false,
-        initial: std::env::args_os().nth(1).map(PathBuf::from),
+        updater: args.updater.is_some(),
+        args: Some(args),
     };
     el.run_app(&mut shell).expect("event loop failed");
 }

@@ -187,6 +187,25 @@ impl Shell {
                     Cmd::SetTitle(t) => {
                         SetWindowTextW(self.hwnd, wide(&t).as_ptr());
                     }
+                    Cmd::OpenDialog => {
+                        if let Some(p) = crate::plat::pick_file() {
+                            self.app.open(p);
+                        }
+                    }
+                    Cmd::OpenUrl(u) => crate::plat::open_url(&u),
+                    Cmd::SetClipboard(t) => crate::plat::set_clipboard(&t),
+                    Cmd::ResizeLogical(w, h) => {
+                        let s = self.app.s;
+                        let mut rc: RECT = std::mem::zeroed();
+                        GetWindowRect(self.hwnd, &mut rc);
+                        SetWindowPos(self.hwnd, null_mut(), rc.left, rc.top, (w * s) as i32, (h * s) as i32, SWP_NOZORDER | SWP_NOACTIVATE);
+                    }
+                    Cmd::BeginUpdate => match crate::update::launch_updater() {
+                        Ok(()) => {
+                            PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
+                        }
+                        Err(e) => msgbox(&e),
+                    },
                 }
             }
         }
@@ -230,7 +249,7 @@ unsafe extern "system" fn wndproc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
             let mut rc: RECT = std::mem::zeroed();
             GetWindowRect(hwnd, &mut rc);
             let (x, y) = (sx - rc.left, sy - rc.top);
-            if IsZoomed(hwnd) == 0 && !a.app.fullscreen {
+            if IsZoomed(hwnd) == 0 && !a.app.fullscreen && a.app.mode == Mode::Viewer {
                 let b = (5.0 * a.app.s) as i32;
                 let (l, r, t, bt) = (x < b, x >= rc.right - rc.left - b, y < b, y >= rc.bottom - rc.top - b);
                 let hit = match (l, r, t, bt) {
@@ -351,6 +370,7 @@ unsafe extern "system" fn wndproc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
         }
         WM_KEYDOWN => {
             let vk = wp as u32;
+            let repeat = (lp >> 30) & 1 != 0;
             let k = if vk == VK_LEFT as u32 {
                 Some(Key::Left)
             } else if vk == VK_RIGHT as u32 {
@@ -359,15 +379,30 @@ unsafe extern "system" fn wndproc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
                 Some(Key::Space)
             } else if vk == VK_ESCAPE as u32 {
                 Some(Key::Escape)
-            } else if vk == VK_F11 as u32 {
-                Some(Key::F11)
-            } else if vk == 0x30 || vk == VK_NUMPAD0 as u32 {
-                Some(Key::Zero)
+            } else if vk == VK_BACK as u32 {
+                Some(Key::Backspace)
+            } else if vk == VK_RETURN as u32 {
+                Some(Key::Enter)
+            } else if (VK_F1 as u32..=VK_F12 as u32).contains(&vk) {
+                Some(Key::F((vk - VK_F1 as u32 + 1) as u8))
+            } else if (0x30..=0x39).contains(&vk) || (0x41..=0x5A).contains(&vk) {
+                Some(Key::Char(vk as u8 as char))
+            } else if (VK_NUMPAD0 as u32..=VK_NUMPAD0 as u32 + 9).contains(&vk) {
+                Some(Key::Char((b'0' + (vk - VK_NUMPAD0 as u32) as u8) as char))
             } else {
                 None
             };
+            let down = |v: u16| GetKeyState(v as i32) < 0;
+            let m = Mods { ctrl: down(VK_CONTROL), alt: down(VK_MENU), shift: down(VK_SHIFT) };
             if let Some(k) = k {
-                a.app.key(k);
+                a.app.key(k, m, repeat);
+            }
+            0
+        }
+        WM_CHAR => {
+            if let Some(c) = char::from_u32(wp as u32) {
+                let mut b = [0u8; 4];
+                a.app.text(c.encode_utf8(&mut b));
             }
             0
         }
@@ -408,7 +443,7 @@ unsafe extern "system" fn wndproc_inner(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
     }
 }
 
-pub fn run() {
+pub fn run(args: Args) {
     std::panic::set_hook(Box::new(|info| {
         msgbox(&format!("{} crashed:\n{}", APP_NAME, info));
     }));
@@ -424,6 +459,8 @@ pub fn run() {
         app.native_frame = true;
         app.set_scale(GetDpiForSystem() as f32 / 96.0);
         let scale = app.s;
+        let updater_mode = args.updater.is_some();
+        let mut args = Some(args);
         SH = Box::into_raw(Box::new(Shell {
             app,
             hwnd: null_mut(),
@@ -461,8 +498,9 @@ pub fn run() {
         }
 
         let (sw, shh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-        let ww = ((876.0 * scale) as i32).min(sw * 9 / 10);
-        let wh = ((552.0 * scale) as i32).min(shh * 9 / 10);
+        let isz = if updater_mode { (459.0, 198.5) } else { (876.0, 552.0) };
+        let ww = ((isz.0 * scale) as i32).min(sw * 9 / 10);
+        let wh = ((isz.1 * scale) as i32).min(shh * 9 / 10);
         let title = wide(APP_NAME);
         let hwnd = CreateWindowExW(
             WS_EX_APPWINDOW, cls.as_ptr(), title.as_ptr(),
@@ -481,8 +519,9 @@ pub fn run() {
         SetWindowPos(hwnd, null_mut(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
         DragAcceptFiles(hwnd, 1);
 
-        if let Some(p) = std::env::args_os().nth(1) {
-            a.app.open(PathBuf::from(p));
+        if let Some(ar) = args.take() {
+            a.app.mode = if updater_mode { Mode::Updater } else { Mode::Viewer };
+            a.app.start(ar);
             a.apply_cmds();
         }
         ShowWindow(hwnd, SW_SHOW);

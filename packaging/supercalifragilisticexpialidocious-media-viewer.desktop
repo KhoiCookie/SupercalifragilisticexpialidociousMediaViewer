@@ -6,5 +6,5 @@ Exec=smv %f
 Icon=supercalifragilisticexpialidocious-media-viewer
 Terminal=false
 Categories=Graphics;Viewer;
-MimeType=image/gif;
+MimeType=image/gif;image/png;image/jpeg;image/webp;image/bmp;video/mp4;video/quicktime;video/x-matroska;video/webm;
 StartupWMClass=supercalifragilisticexpialidocious-media-viewer
